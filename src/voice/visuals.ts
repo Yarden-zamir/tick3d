@@ -1,3 +1,4 @@
+import { replayClass } from '../element.ts';
 // The look of voice input on a board, the same in the Voice room (/sound-input) and the game. visuals.css
 // draws it on the cells of src/board/:
 // - The light: the cell of the voice lifts and takes the win color at once.
@@ -72,10 +73,7 @@ export function createVoiceCells(cells: readonly HTMLElement[]): VoiceCells {
     },
     burst(cell) {
       const element = cellAt(cell);
-      element.classList.remove('voice-burst');
-      // Read the layout, so the animation starts again on a second burst of the same cell.
-      void element.offsetWidth;
-      element.classList.add('voice-burst');
+      replayClass(element, 'voice-burst');
       // The class goes at the end, so a board that shows again (Hide board) does not play the burst again.
       const end = (event: AnimationEvent) => {
         if (event.animationName !== 'voice-burst') return;

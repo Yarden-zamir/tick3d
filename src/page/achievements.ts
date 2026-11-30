@@ -18,6 +18,7 @@ import { markSeen } from './achievement-seen.ts';
 import { previewUnlocks } from './preview-unlocks.ts';
 import { showError } from './feedback.ts';
 import { page } from './state.ts';
+import { replayClass } from '../element.ts';
 
 // The progress, and the rarity when the server answered. Without the server, the games on this device count.
 export type ShownAchievements = { achievements: AchievementProgress[]; rarity: AchievementRarity | null };
@@ -188,9 +189,7 @@ export function showUnlocks(box: HTMLElement, unlocked: readonly AchievementId[]
     title.textContent = name;
     detail.textContent = description;
     // A new animation for each name.
-    text.classList.remove('turn');
-    void text.offsetWidth;
-    text.classList.add('turn');
+    replayClass(text, 'turn');
   };
   box.replaceChildren(medals, text);
   show(0);
