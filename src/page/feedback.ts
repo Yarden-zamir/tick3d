@@ -7,6 +7,7 @@ import { sounds } from '../sound.ts';
 import { cellButton } from './board.ts';
 import { toastEl } from './dom.ts';
 import { countRefusal } from './metrics.ts';
+import { replayClass } from '../element.ts';
 
 const REFUSAL_TEXT: Record<Refusal, string> = {
   occupied: 'That cell is taken. Pick an empty cell.',
@@ -57,7 +58,5 @@ export function reject(cell: number | undefined, reason: Refusal): void {
   showProblem(REFUSAL_TEXT[reason]);
   if (cell === undefined) return;
   const button = cellButton(cell);
-  button.classList.remove('shake');
-  void button.offsetWidth; // restart the animation
-  button.classList.add('shake');
+  replayClass(button, 'shake');
 }

@@ -11,6 +11,7 @@ import { showError } from './feedback.ts';
 import { openMyGames } from './my-games.ts';
 import { showMyGamesTab } from './my-games-layout.ts';
 import { previewUnlocks } from './preview-unlocks.ts';
+import { replayClass } from '../element.ts';
 
 const popup = element('#achievement-popup', HTMLElement);
 const title = element('#achievement-popup-title', HTMLHeadingElement);
@@ -46,9 +47,7 @@ function show(fresh: readonly AchievementId[]): void {
   list.scrollTo({ left: 0 });
   popup.hidden = false;
   // A new list plays the entrance again (.achievement-popup in src/style.css).
-  popup.classList.remove('pop');
-  void popup.offsetWidth;
-  popup.classList.add('pop');
+  replayClass(popup, 'pop');
   sounds.achievement();
 }
 

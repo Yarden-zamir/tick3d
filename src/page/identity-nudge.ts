@@ -10,6 +10,7 @@ import { winsInARow } from './level-up.ts';
 import { openMyGames } from './my-games.ts';
 import { showMyGamesTab } from './my-games-layout.ts';
 import { ownName, page } from './state.ts';
+import { replayClass } from '../element.ts';
 
 const WINS_TO_ASK = 2;
 // 2.5rem in src/style.css, sharp on a screen with two device pixels per CSS pixel.
@@ -52,9 +53,7 @@ export function runIdentityNudge(): void {
   avatarSlot.replaceChildren(avatarFor({ player: null, name }, AVATAR_PIXELS, null));
   nudge.hidden = false;
   // The same entrance as the achievement popup (.achievement-popup.pop in src/style.css).
-  nudge.classList.remove('pop');
-  void nudge.offsetWidth;
-  nudge.classList.add('pop');
+  replayClass(nudge, 'pop');
 }
 
 export function setupIdentityNudge(): void {

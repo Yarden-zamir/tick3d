@@ -11,6 +11,7 @@ import { STORAGE_KEYS } from '../storage-keys.ts';
 import { element, scrollMotion } from './dom.ts';
 import { showToast } from './feedback.ts';
 import { settings } from './settings.ts';
+import { replayClass } from '../element.ts';
 
 const WINS_TO_MOVE_UP = 2;
 // The wait for the scroll to Difficulty, and the length of the pop (two runs of .level-up in src/style.css).
@@ -95,9 +96,7 @@ export async function runLevelUp(): Promise<void> {
     medium.click();
     // A game can end during the wait, so the save reads the runs again.
     save({ ...load(), done: true });
-    difficultyField.classList.remove('level-up');
-    void difficultyField.offsetWidth; // restart the animation
-    difficultyField.classList.add('level-up');
+    replayClass(difficultyField, 'level-up');
     showToast('Two wins in a row against Easy. Up to Medium!');
     await wait(POP_MS);
   }

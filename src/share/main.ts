@@ -3,7 +3,7 @@
 // It has two pages in one (src/share/version.ts): the closed test, then the page for everyone once the app is live.
 import '../style.css';
 import './share.css';
-import { element } from '../element.ts';
+import { element, replayClass } from '../element.ts';
 import { setupPageHeader } from '../header/header.ts';
 import { PLAY_ONLINE_HREF } from '../header/play-online-link.ts';
 import { renderQr } from '../nearby/qr.ts';
@@ -487,9 +487,7 @@ function showFirstFree(): void {
   card.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center' });
   card.focus({ preventScroll: true });
   // Removing the class first lets a second press play the pulse again.
-  card.classList.remove('beckon');
-  void card.offsetWidth;
-  card.classList.add('beckon');
+  replayClass(card, 'beckon');
   // A timer, not animationend: with reduced motion the card only glows, and no animation ends.
   setTimeout(() => card.classList.remove('beckon'), 1600);
 }
