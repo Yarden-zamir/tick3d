@@ -1286,7 +1286,7 @@ export const PREVIEW_IMAGE_SOURCES = [
 ] as const;
 
 // A pull request preview lives one level under the zone of production, so the free certificate covers it:
-// production tick3d.yarden-zamir.com has the previews tick3d-pr-<n>.yarden-zamir.com (kitshn 2).
+// production tick3d.yarden-zamir.com has the previews tick3d-pr-<n>.yarden-zamir.com (kitshn.config.ts).
 export function previewHost(domain: string, number: number): string {
   const dot = domain.indexOf('.');
   return dot < 0 ? `${domain}-pr-${number}` : `${domain.slice(0, dot)}-pr-${number}${domain.slice(dot)}`;
