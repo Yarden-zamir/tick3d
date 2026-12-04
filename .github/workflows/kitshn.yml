@@ -34,7 +34,7 @@ jobs:
     if: >-
       always() && needs.check.result == 'success' &&
       github.event_name != 'pull_request'
-    uses: Yarden-zamir/kitshn/.github/workflows/kitshn2-deploy.yml@main
+    uses: Yarden-zamir/kitshn/.github/workflows/kitshn-deploy.yml@main
     secrets: inherit
 
   # A PR preview (and its teardown) starts at once, next to the check, so it is ready sooner.
@@ -48,5 +48,5 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       !(github.event_name == 'pull_request' && github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'no-preview')) &&
       github.event_name == 'pull_request'
-    uses: Yarden-zamir/kitshn/.github/workflows/kitshn2-deploy.yml@main
+    uses: Yarden-zamir/kitshn/.github/workflows/kitshn-deploy.yml@main
     secrets: inherit
