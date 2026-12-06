@@ -50,7 +50,7 @@
     ],
     "playwright": false,
     "ignore": [
-      "kitshn.config.ts",
+      "kitshn.recipe.ts",
       "public/sw-share-reminder.js",
       "video/{src,scripts,out}/**"
     ]
