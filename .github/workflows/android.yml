@@ -4,6 +4,8 @@ name: android
 # or by hand. Each run uploads to closed testing (alpha) with release notes (android/release-notes.sh).
 # The repository variable PLAY_RELEASE_TRACK=production sends a tag to production instead, as a staged rollout at 5 %
 # that play-rollout.yml widens each day. That variable is the only change for the launch; a push to main stays on alpha.
+# A Dependabot merge to main (DEPENDENCY_BUMP) only builds: no Play upload and no GitHub release.
+# The updated tool or action reaches testers with the next app build.
 # The page is the same everywhere, so a site deploy reaches the app with no app build (like ios.yml).
 # Every build makes a GitHub release with the bundle. Promotion to other tracks: play-promote.yml.
 #
@@ -38,9 +40,16 @@ permissions:
   contents: write
   pull-requests: read
 
+# The merge commit of a Dependabot pull request says "Merge pull request #N from <owner>/dependabot/...".
+# Limit: a squash merge of a Dependabot pull request does not match, so it uploads. Revisit this check if
+# dependabot-automerge.yml stops using --merge.
+env:
+  DEPENDENCY_BUMP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, format(' from {0}/dependabot/', github.repository_owner)) }}
+
 # Pushes to main share one group: one build runs, and a newer push replaces an older queued one.
+# Dependabot merges have their own group, so they never replace a queued build of a real app change.
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, format(' from {0}/dependabot/', github.repository_owner))) && '-dependencies' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -129,7 +138,7 @@ jobs:
 
       - name: Release notes
         id: notes
-        if: startsWith(github.ref, 'refs/tags/android-v') || inputs.track != 'none'
+        if: env.DEPENDENCY_BUMP != 'true' && (startsWith(github.ref, 'refs/tags/android-v') || inputs.track != 'none')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -142,7 +151,7 @@ jobs:
 
       - name: Play API
         id: play
-        if: steps.signing.outputs.sign == 'true' && (startsWith(github.ref, 'refs/tags/android-v') || inputs.track != 'none')
+        if: steps.signing.outputs.sign == 'true' && env.DEPENDENCY_BUMP != 'true' && (startsWith(github.ref, 'refs/tags/android-v') || inputs.track != 'none')
         uses: ./.github/actions/play-api
         with:
           service-account-json: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -200,13 +209,14 @@ jobs:
       - name: No Play upload
         if: steps.play.outputs.ready != 'true'
         run: |
-          echo "::notice::No Play upload. It needs a tag or a track, the upload key (ANDROID_UPLOAD_*), PLAY_SERVICE_ACCOUNT_JSON, and the app in Play."
+          echo "::notice::No Play upload. It needs a tag or a track (and no Dependabot update), the upload key (ANDROID_UPLOAD_*), PLAY_SERVICE_ACCOUNT_JSON, and the app in Play."
 
-      # Every build makes a GitHub release with the bundle. A tag android-v1.2.0 makes a normal release.
+      # Every build except a Dependabot update makes a GitHub release with the bundle. A tag android-v1.2.0 makes a normal release.
       # A run by hand makes a pre-release on a new tag android-0.<run number>, at the built commit.
       # The changelog lists the commits since the previous release tag (android/changelog.sh).
       - name: Release text
         id: release
+        if: env.DEPENDENCY_BUMP != 'true'
         run: |
           if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
             tag=$GITHUB_REF_NAME; pattern='android-v*'; prerelease=false
@@ -227,6 +237,7 @@ jobs:
           echo "body=$body" >> "$GITHUB_OUTPUT"
 
       - name: GitHub release
+        if: env.DEPENDENCY_BUMP != 'true'
         uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: ${{ steps.release.outputs.tag }}

@@ -5,7 +5,10 @@ name: ios
 # runs only for a new shell: a tag such as ios-v1.2.0, a push to main that changes the shell, or by hand.
 # It never runs on a pull request. A push to main uploads to TestFlight for the internal testers only;
 # only a tag sends the build to the external testers, so a tag stays the deliberate release.
+# A Dependabot merge to main (DEPENDENCY_BUMP) builds for the simulator only. It signs nothing, so it makes no
+# Apple certificate, and it uploads nothing. The updated Capacitor or action reaches testers with the next app build.
 # Pushes to main share one concurrency group: one build runs, and a newer push replaces an older queued one.
+# Dependabot merges have their own group, so they never replace a queued build of a real app change.
 # Each tag has its own group, so a push to main never cancels a release.
 # The Xcode project is generated here on every run from apple/capacitor.config.json, so the repository
 # adds the committed purchase plugin after generation.
@@ -54,8 +57,14 @@ on:
 permissions:
   contents: write
 
+# The merge commit of a Dependabot pull request says "Merge pull request #N from <owner>/dependabot/...".
+# Limit: a squash merge of a Dependabot pull request does not match, so it uploads. Revisit this check if
+# dependabot-automerge.yml stops using --merge.
+env:
+  DEPENDENCY_BUMP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, format(' from {0}/dependabot/', github.repository_owner)) }}
+
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, format(' from {0}/dependabot/', github.repository_owner))) && '-dependencies' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -151,7 +160,10 @@ jobs:
           TEAM: ${{ vars.APPLE_TEAM_ID }}
           BUNDLE: ${{ vars.IOS_BUNDLE_ID }}
         run: |
-          if [[ -n "$KEY" && -n "$KEY_ID" && -n "$ISSUER" && -n "$TEAM" && -n "$BUNDLE" ]]; then
+          if [[ "$DEPENDENCY_BUMP" == true ]]; then
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::A Dependabot update. The job builds for the simulator only: no certificate and no TestFlight upload."
+          elif [[ -n "$KEY" && -n "$KEY_ID" && -n "$ISSUER" && -n "$TEAM" && -n "$BUNDLE" ]]; then
             echo "sign=true" >> "$GITHUB_OUTPUT"
             mkdir -p "$RUNNER_TEMP/keys"
             printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
