@@ -227,7 +227,7 @@ jobs:
           echo "body=$body" >> "$GITHUB_OUTPUT"
 
       - name: GitHub release
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           target_commitish: ${{ github.sha }}
