@@ -2,7 +2,7 @@
 
 [![deployed with kitshn](https://raw.githubusercontent.com/Yarden-zamir/kitshn/main/assets/badge-deployed-with-kitshn.svg)](https://github.com/Yarden-zamir/kitshn)
 
-This repository deploys with kitshn v3 (https://kit.yarden-zamir.com). GitHub Actions sends the source to kitshn. The kitshn daemon on the VPS builds and starts `compose.yml` in rootless Docker, and a Cloudflare tunnel sends each address to the socket of the app.
+This repository deploys with kitshn v3 (https://kitshn.yarden-zamir.com). GitHub Actions sends the source to kitshn. The kitshn daemon on the VPS builds and starts `compose.yml` in rootless Docker, and a Cloudflare tunnel sends each address to the socket of the app.
 
 ## Contract
 
