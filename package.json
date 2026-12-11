@@ -14,7 +14,7 @@
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@capacitor/core": "8.6.3"
+    "@capacitor/core": "9.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
