@@ -23,8 +23,8 @@ This repository deploys with kitshn v3 (https://kitshn.yarden-zamir.com). GitHub
 
 - Services: `site` (Caddy that serves `dist/` on the KitSHn socket) and `api` (the Rust server of `rust/server`, serves `/api/*`). `api` keeps DuckDB at `/data/tick3d.duckdb` on the `sessions` volume. Each environment has its own volume.
 - Environments: `prod` from a push to `main`, and an ephemeral `pr-<number>` for each pull request. A pull request with the label `no-preview` gets no preview.
-- Preview limits: none. kitshn has no CPU or memory limit for previews, so a preview competes with production. Revisit when kitshn adds preview limits.
-- Hostnames: `tick3d.yarden-zamir.com` for prod, `tick3d-pr-<number>.yarden-zamir.com` for previews. Both are public. The prod card and the previews sit in the Room `circle:everyone`, which has a full `view` Wire for `everyone` (`previews.suggest.room` in `kitshn.recipe.ts`).
+- This recipe sets no preview CPU or memory limits. A preview can compete with production.
+- Hostnames: `tick3d.yarden-zamir.com` for prod, `tick3d-pr-<number>.yarden-zamir.com` for previews. Both are public. The prod card and the previews sit in the Room `Public apps`, which has a full `view` Wire for `everyone` (`previews.suggest.room` in `kitshn.recipe.ts`).
 - Variables: `KITSHN_GITHUB_CLIENT_ID`. Secrets: `KITSHN_GITHUB_CLIENT_SECRET`, `KITSHN_AUTH_SECRET`. Without all three, login is off. With only some, `api` stops at start.
 - Google login needs the variable `KITSHN_GOOGLE_CLIENT_ID` and the secret `KITSHN_GOOGLE_CLIENT_SECRET`, from a Google Cloud OAuth client of the type "Web application". Its authorized JavaScript origin is `https://tick3d.yarden-zamir.com`, and its redirect URI is `https://tick3d.yarden-zamir.com/api/auth/google/callback`. Without both, the page offers only GitHub. With one of them, `api` stops at start. Google login needs the GitHub login settings too. The Android app needs no Android client, because it is the site in Chrome.
 - Android purchase checks need `KITSHN_PLAY_SERVICE_ACCOUNT_JSON` in the `prod` environment. Set it from the service account JSON used by `PLAY_SERVICE_ACCOUNT_JSON`: `gh secret set KITSHN_PLAY_SERVICE_ACCOUNT_JSON --env prod --repo Yarden-zamir/tick3d < service-account.json`. KitSHn strips the prefix and Compose passes it to the API. Do not pass the upload signing key to the server. In Play Console, open tick3d → App integrity → Play Integrity API → Link a Cloud project. In that Cloud project, enable the Google Play Integrity API. The service account must belong to the linked project. Leave response encryption managed by Google. Without credentials, proof submission fails closed; the rest of the game stays available.
@@ -35,6 +35,57 @@ This repository deploys with kitshn v3 (https://kitshn.yarden-zamir.com). GitHub
 - A deploy stops the app for a short time. kitshn builds first, then stops the containers, starts the new ones and waits for the socket. In that time, kitshn holds GET, HEAD and OPTIONS requests and WebSocket reconnects until the app answers (kitshn#277): on 2026-11-08, one request waited 8 to 19 s at the switch, and no offline page (503) showed. A POST in that time can still get the offline page. While only `api` restarts, `container/Caddyfile` holds the `/api/*` requests. `api` answers the requests that run before it stops (rust/server/src/main.rs).
 - A deploy job that fails because of kitshn or the network (a dropped status read, a time-out, a 5xx answer) runs once more by itself (`.github/workflows/kitshn-retry.yml`). A build or app failure does not.
 - DuckDB allows one process. Stop `api` before you query the database by hand, then start it again.
+
+## Session recovery
+
+Set `CARD` to the tick3d card ID. Before deployment, compare its Actions with the recipe and check `kitshn op actions.schedules "{\"cardId\":\"$CARD\"}"`.
+A Compose deployment replaces the whole Action list. Include any extra Actions and schedules that you need in the recipe first.
+
+The manual `sessions` Action requires `control`. It runs in `api` and accepts two modes.
+
+```sh
+kitshn do "$CARD" sessions mode=save
+kitshn do "$CARD" sessions mode=verify
+```
+
+- `save` asks the server over a private Unix socket to flush changed sessions and pending results, checkpoint DuckDB and copy it. All jobs on the store thread wait, including reads and game moves. The separate reader thread can still work. The minute and shutdown writes continue as usual.
+- `verify` opens `/data/tick3d.backup.duckdb` read-only and decodes every saved session. It reports only the count. It checks no other tables and never changes the live database.
+
+Both modes need a running `api` container. Only `save` needs a working server socket and a readable live database.
+The copy contains the entire private database. It stays on the same `sessions` volume indefinitely until a successful `save` replaces it or an operator removes it.
+The copy gives no protection against volume loss. Allow space for the live database and two copies. A failed file copy leaves the last complete copy in place.
+
+### Restore a Kitshn snapshot
+
+Kitshn backups are off globally as of 14 December 2026. After the administrator enables them, use `kitshn op backup.run "{\"cardId\":\"$CARD\"}"`.
+Check the result and mode with `kitshn op backup.list "{\"cardId\":\"$CARD\"}"`.
+Kitshn copies the volume, pauses Compose for the final pass, then resumes it. Requests wait during the pause.
+If all containers are stopped, Kitshn copies once. There is no dump hook. A snapshot can include an old manual copy or none.
+The pause does not flush games from memory. Changes since the last database write can be lost.
+
+1. Block traffic before recovery. Keep an independent record of later deletions and account changes.
+2. In Backups, choose a successful `two-pass` snapshot. Use a `live` snapshot only if all containers were stopped throughout the backup.
+3. Choose **Restore…** and confirm. Kitshn saves the current state and replaces all recorded paths, including the `sessions` volume. Keep `tick3d.duckdb` and any `tick3d.duckdb.wal` from that same snapshot together.
+4. Kitshn starts Compose automatically after the swap, even if the API was stopped. DuckDB replays its log. Kitshn never promotes the manual copy.
+5. Check API health and open a known game privately. Reapply later deletions, privacy choices and account changes before you reopen traffic.
+
+A snapshot from a `dump` hook can contain a mismatched database and log. Keep it offline and use only a verified manual copy.
+If startup fails, keep traffic blocked and stop `api` before inspection.
+
+### Promote a manual copy
+
+1. Block traffic. Stop `api` and confirm that no process owns the live database. Keep the candidate copy unchanged. Do not run `save`.
+2. Check the copy's date and verify it **before** promotion. Use a one-off container from the same API image with the volume mounted read-only. Set `VOLUME` to the actual Docker volume name and `IMAGE` to the API image ID.
+
+   ```sh
+   docker run --rm --network none --mount "type=volume,src=$VOLUME,dst=/data,readonly" "$IMAGE" tick3d-server sessions verify
+   ```
+
+3. If verification fails or the count is unexpected, keep the originals and find another copy. Never start the API against a suspect file.
+4. Move `tick3d.duckdb` and any `tick3d.duckdb.wal` together to a separate private directory. Leave no stale WAL on the volume.
+5. Copy `tick3d.backup.duckdb` to `tick3d.duckdb` without a WAL. Preserve ownership and permissions. Start `api` and repeat the private checks and reconciliation above.
+
+Remove obsolete private copies after recovery. Deletion in the live game cannot change an older copy.
 
 ## Badge
 

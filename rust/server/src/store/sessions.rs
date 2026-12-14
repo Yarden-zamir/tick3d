@@ -353,18 +353,20 @@ impl Db {
             let jobs = self.jobs.clone();
             self.runtime.spawn(async move {
                 tokio::time::sleep(RESULT_BATCH).await;
-                let _ = jobs.send(Box::new(|db: &mut Db| db.write_results()));
+                let _ = jobs.send(Box::new(|db: &mut Db| {
+                    let _ = db.write_results();
+                }));
             });
         }
         outcome_answered
     }
 
     /// Writes the waiting games in one transaction.
-    pub fn write_results(&mut self) {
+    pub fn write_results(&mut self) -> ApiResult<()> {
         self.results.timer = false;
         let batch = std::mem::take(&mut self.results.waiting);
         if batch.is_empty() {
-            return;
+            return Ok(());
         }
         match self.store_results(batch.iter().map(|(result, _)| result).collect()) {
             Ok(outcomes) => {
@@ -383,8 +385,10 @@ impl Db {
                         let _ = waiter.send(Err(error.clone()));
                     }
                 }
+                return Err(ApiError::fault(error));
             }
         }
+        Ok(())
     }
 
     fn store_results(&mut self, results: Vec<&QueuedResult>) -> Result<HashMap<String, ResultOutcome>, String> {

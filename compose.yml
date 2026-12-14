@@ -57,6 +57,7 @@ services:
     # Without the three, login stays off and the page hides it.
     # Known limit: previews (tick3d-pr-<n>.yarden-zamir.com) are outside the cookie domain, so they have no login.
     environment:
+      SESSION_BACKUP_SOCKET: /tmp/tick3d-backup.sock
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       AUTH_SECRET: ${AUTH_SECRET:-}
