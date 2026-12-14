@@ -195,11 +195,21 @@ impl Db {
     /// The last job at a stop: writes every changed session and the waiting results, then refuses every later job.
     /// One job, so nothing can change between the write and the close.
     pub fn close(&mut self) -> ApiResult<()> {
-        let changed = self.dirty_codes();
-        let sessions = self.write_sessions(&changed);
-        self.write_results();
+        let result = self.flush();
         self.closed = true;
-        sessions
+        result
+    }
+
+    fn flush(&mut self) -> ApiResult<()> {
+        let sessions = self.write_sessions(&self.dirty_codes());
+        sessions.and(self.write_results())
+    }
+
+    /// The caller copies the file in this same store job, before the next write.
+    pub fn checkpoint(&mut self) -> ApiResult<()> {
+        self.flush()?;
+        self.conn.execute_batch("CHECKPOINT")?;
+        Ok(())
     }
 
     fn prepare(&mut self) -> duckdb::Result<()> {

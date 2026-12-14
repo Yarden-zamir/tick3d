@@ -21,6 +21,7 @@ mod play_proof;
 mod practice;
 mod previews;
 mod protocol;
+mod recovery;
 mod results;
 mod routes;
 mod sessions;
@@ -141,6 +142,9 @@ async fn main() {
     // PORT lets a test run its own server next to another one.
     let port: u16 = std::env::var("PORT").map_or(8080, |port| port.parse().expect("PORT is a port number"));
     let db_path = required_env("DB_PATH");
+    if std::env::args().len() > 1 {
+        std::process::exit(recovery::command(&db_path));
+    }
     let live = Live::new();
     let store = Store::open(&db_path, live.clone()).expect("the database opens");
     live.set_store(store.clone());
@@ -183,6 +187,9 @@ async fn main() {
     // A LAN host may have no internet, and its page has no store links to switch.
     if app.lan_host.is_none() {
         tokio::spawn(stores::watch(app.clone()));
+    }
+    if let Ok(socket) = std::env::var("SESSION_BACKUP_SOCKET") {
+        recovery::serve(&socket, store.clone(), db_path.clone()).expect("the private backup socket opens");
     }
     let writer = store.clone();
     tokio::spawn(async move {
