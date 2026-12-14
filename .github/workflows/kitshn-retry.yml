@@ -37,7 +37,8 @@ jobs:
               other=1
               continue
             fi
-            log=$(gh api "repos/$REPO/actions/jobs/$id/logs")
+            # gh 2.106 and later refuse output with terminal escape sequences. kitshn colors its log lines.
+            log=$(gh api "repos/$REPO/actions/jobs/$id/logs" --allow-escape-sequences)
             if grep -q 'kitshn: the deploy failed (exit code' <<< "$log"; then
               echo "$name: the build or the app failed: no rerun."
               other=1
