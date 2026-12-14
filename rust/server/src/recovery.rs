@@ -4,6 +4,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::time::Duration;
 
 use duckdb::{AccessMode, Config, Connection};
 use tokio::io::AsyncWriteExt;
@@ -34,7 +35,16 @@ pub fn serve(socket: &str, store: Store, db_path: String) -> io::Result<()> {
     let listener = UnixListener::bind(socket)?;
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
     tokio::spawn(async move {
-        while let Ok((mut client, _)) = listener.accept().await {
+        loop {
+            let (mut client, _) = match listener.accept().await {
+                Ok(connection) => connection,
+                Err(error) => {
+                    // A temporary file descriptor shortage must not disable saves until the next restart.
+                    eprintln!("recovery socket accept failed ({:?}), retry in one second", error.kind());
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue;
+                }
+            };
             let path = db_path.clone();
             if store.call(move |db| save(db, Path::new(&path))).await.is_ok() {
                 let _ = client.write_all(b"saved").await;
@@ -88,6 +98,38 @@ mod tests {
     use super::*;
     use crate::live::Live;
     use tick3d_core::clock::NO_LIMIT;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn a_save_after_a_disconnect_restores_into_a_fresh_store() {
+        let dir = Path::new("/tmp").join(format!("tick3d-socket-{}", rand::random::<u64>()));
+        fs::create_dir(&dir).unwrap();
+        let socket = dir.join("save.sock");
+        let path = dir.join("tick3d.duckdb");
+        let live = Live::new();
+        let store = Store::open(path.to_str().unwrap(), live.clone()).unwrap();
+        live.set_store(store.clone());
+        serve(socket.to_str().unwrap(), store.clone(), path.to_str().unwrap().to_owned()).unwrap();
+        assert_eq!(fs::metadata(&socket).unwrap().permissions().mode() & 0o777, 0o600);
+        drop(UnixStream::connect(&socket).unwrap());
+        let game = store.call(|db| db.create("0123456789abcdef-test", "Recovered", NO_LIMIT)).await.unwrap();
+        let mut client = tokio::net::UnixStream::connect(&socket).await.unwrap();
+        let mut reply = String::new();
+        tokio::time::timeout(Duration::from_secs(5), client.read_to_string(&mut reply)).await.unwrap().unwrap();
+        assert_eq!(reply, "saved");
+        store.call(Db::close).await.unwrap();
+        assert_eq!(verify(&path).unwrap(), 1);
+
+        let restored = dir.join("restored.duckdb");
+        fs::copy(path.with_extension("backup.duckdb"), &restored).unwrap();
+        let live = Live::new();
+        let store = Store::open(restored.to_str().unwrap(), live.clone()).unwrap();
+        live.set_store(store.clone());
+        let row = store.call(move |db| db.load(&game.code)).await.unwrap();
+        assert_eq!(row.doc.name, "Recovered");
+        store.call(Db::close).await.unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[tokio::test]
     async fn a_copy_includes_unsaved_sessions_and_survives_a_failed_replacement() {

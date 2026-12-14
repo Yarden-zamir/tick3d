@@ -6,7 +6,6 @@ import { action, compose, defineApp, param } from "kitshn";
 export default defineApp(
   compose({
     previews: { suggest: { room: "circle:everyone" } },
-    backup: { service: "api", dump: ["tick3d-server", "sessions", "save"] },
     actions: {
       sessions: action({
         title: "Save or verify the session recovery copy",

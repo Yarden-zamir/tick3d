@@ -48,19 +48,44 @@ kitshn do "$CARD" sessions mode=save
 kitshn do "$CARD" sessions mode=verify
 ```
 
-- `save` asks the server through a private Unix socket to write changed sessions and pending results, then checkpoint DuckDB. The same store job copies the database to `/data/tick3d.backup.duckdb` on the existing `sessions` volume. Writes wait during the copy. The previous copy stays in place until the new one is complete. The automatic minute and shutdown writes still run.
-- `verify` opens the copy read-only and parses every saved session with the server decoder. It prints only the session count. It does not verify other tables or replace any live data.
+- `save` asks the server over a private Unix socket to flush changed sessions and pending results, checkpoint DuckDB and copy it. All jobs on the store thread wait, including reads and game moves. The separate reader thread can still work. The minute and shutdown writes continue as usual.
+- `verify` opens `/data/tick3d.backup.duckdb` read-only and decodes every saved session. It reports only the count. It checks no other tables and never changes the live database.
 
-Confirm that the administrator enabled Kitshn backups. Allow disk space for the live database, the previous copy and a new copy.
-Kitshn calls `save` before it backs up the volume. A local copy alone gives no off-machine protection.
-Start a backup with `kitshn op backup.run "{\"cardId\":\"$CARD\"}"`. Check for success with `kitshn op backup.list "{\"cardId\":\"$CARD\"}"`.
+Both modes need a running `api` container. Only `save` needs a working server socket and a readable live database.
+The copy contains the entire private database. It stays on the same `sessions` volume indefinitely until a successful `save` replaces it or an operator removes it.
+The copy gives no protection against volume loss. Allow space for the live database and two copies. A failed file copy leaves the last complete copy in place.
 
-For backups from this recipe, recover from the complete copy. Older backups can lack that file.
+### Restore a Kitshn snapshot
 
-1. Block public traffic before a restore. Select the sessions volume from the recorded backup paths. Kitshn restarts the services after it restores the volume.
-2. Stop `api`. Keep the restored database and any WAL together in a separate private directory.
-3. On the volume, copy `tick3d.backup.duckdb` to `tick3d.duckdb`. Preserve ownership and permissions. The live file can change during a backup. Kitshn does not promote the copy on restore.
-4. Start `api`, run `verify` and check a game through the app. Reconcile later deletions and account changes before you reopen traffic.
+Kitshn backups are off globally as of 14 December 2026. After the administrator enables them, use `kitshn op backup.run "{\"cardId\":\"$CARD\"}"`.
+Check the result and mode with `kitshn op backup.list "{\"cardId\":\"$CARD\"}"`.
+Kitshn copies the volume, pauses Compose for the final pass, then resumes it. Requests wait during the pause.
+If all containers are stopped, Kitshn copies once. There is no dump hook. A snapshot can include an old manual copy or none.
+The pause does not flush games from memory. Changes since the last database write can be lost.
+
+1. Block traffic before recovery. Keep an independent record of later deletions and account changes.
+2. In Backups, choose a successful `two-pass` snapshot. Use a `live` snapshot only if all containers were stopped throughout the backup.
+3. Choose **Restore…** and confirm. Kitshn saves the current state and replaces all recorded paths, including the `sessions` volume. Keep `tick3d.duckdb` and any `tick3d.duckdb.wal` from that same snapshot together.
+4. Kitshn starts Compose automatically after the swap, even if the API was stopped. DuckDB replays its log. Kitshn never promotes the manual copy.
+5. Check API health and open a known game privately. Reapply later deletions, privacy choices and account changes before you reopen traffic.
+
+A snapshot from a `dump` hook can contain a mismatched database and log. Keep it offline and use only a verified manual copy.
+If startup fails, keep traffic blocked and stop `api` before inspection.
+
+### Promote a manual copy
+
+1. Block traffic. Stop `api` and confirm that no process owns the live database. Keep the candidate copy unchanged. Do not run `save`.
+2. Check the copy's date and verify it **before** promotion. Use a one-off container from the same API image with the volume mounted read-only. Set `VOLUME` to the actual Docker volume name and `IMAGE` to the API image ID.
+
+   ```sh
+   docker run --rm --network none --mount "type=volume,src=$VOLUME,dst=/data,readonly" "$IMAGE" tick3d-server sessions verify
+   ```
+
+3. If verification fails or the count is unexpected, keep the originals and find another copy. Never start the API against a suspect file.
+4. Move `tick3d.duckdb` and any `tick3d.duckdb.wal` together to a separate private directory. Leave no stale WAL on the volume.
+5. Copy `tick3d.backup.duckdb` to `tick3d.duckdb` without a WAL. Preserve ownership and permissions. Start `api` and repeat the private checks and reconciliation above.
+
+Remove obsolete private copies after recovery. Deletion in the live game cannot change an older copy.
 
 ## Badge
 
